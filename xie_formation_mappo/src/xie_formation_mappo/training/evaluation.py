@@ -56,7 +56,8 @@ def evaluate_policy(policy, config, *, first_seed, episodes, render=False):
         policy.train(training)
     reached = [row for row in rows if row["reached_without_collision"]]
     return {
-        "environment": config["environment"], "episodes": rows, "satisfaction_thresholds": thresholds,
+        "environment": {**config["environment"], "followers": settings.followers},
+        "episodes": rows, "satisfaction_thresholds": thresholds,
         "success_rate": sum(row["is_success"] for row in rows) / episodes,
         "collision_rate": sum(row["reason"] in COLLISIONS for row in rows) / episodes,
         "timeout_rate": sum(row["reason"] == "Timeout" for row in rows) / episodes,

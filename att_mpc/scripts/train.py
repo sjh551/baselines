@@ -14,6 +14,9 @@ def main():
     parser.add_argument("--config", type=Path, default=ROOT / "configs/experiments/att_mpc.yaml")
     parser.add_argument("--stage", type=int, choices=(1, 2))
     parser.add_argument("--map")
+    parser.add_argument("--followers", action=argparse.BooleanOptionalAction, default=None,
+                        help="Choose seven policy-controlled cars or only the three leader-indexed cars")
+    parser.add_argument("--max-steps", type=int, help="Override the episode step limit")
     parser.add_argument("--seed", type=int)
     parser.add_argument("--device")
     parser.add_argument("--timesteps", type=int)

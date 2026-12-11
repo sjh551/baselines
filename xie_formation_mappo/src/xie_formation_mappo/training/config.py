@@ -20,7 +20,7 @@ def load_config(path):
 
 
 def apply_environment_options(config, args):
-    for key in ("scenario", "map", "max_steps", "dynamic_count"):
+    for key in ("scenario", "map", "max_steps", "dynamic_count", "followers"):
         value = getattr(args, key, None)
         if value is not None:
             config["environment"][key] = value

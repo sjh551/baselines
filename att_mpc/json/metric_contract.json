@@ -1,7 +1,7 @@
 {
   "baseline": "ATT-MPC (Dawood et al., RA-L 2025), adapted to affine_rl",
   "source_revision": "12b120c8881c72a6b9b1107266866bd3a75a8536",
-  "task": "Seven Ranger robots, common centroid target, affine_rl collision and hold conditions",
+  "task": "Three leader-indexed Ranger robots by default, common centroid target, affine_rl collision and hold conditions. Seven policy-controlled cars are optional.",
   "split": {
     "default_map": "car-like-random",
     "evaluation_seeds": "1000–1099",
@@ -11,7 +11,7 @@
   "metrics": {
     "success_rate": {
       "direction": "higher",
-      "definition": "Fraction of episodes with no collision and the original affine_rl distance, shape, tracking and stopped hold criteria satisfied."
+      "definition": "Fraction of episodes satisfying the affine_rl distance, shape and stopped hold criteria without collision. Seven-car mode additionally checks affine tracking error."
     },
     "collision_rate": {
       "direction": "lower",
@@ -31,11 +31,15 @@
     },
     "formation_error": {
       "direction": "lower",
-      "definition": "RMS distance of the four follower-indexed robots to the affine references inferred from the first three robots. Measured on actual positions."
+      "definition": "RMS distance of the four follower-indexed robots to the affine references inferred from the first three robots. Recorded as zero in three-car mode to match affine_rl; use shape_error or neighbor distance error to measure the three-car formation."
+    },
+    "shape_error": {
+      "direction": "lower",
+      "definition": "RMSE of the leaders' offsets relative to the nominal shape in the course frame, in metres. In three-car mode offsets are relative to the three leaders' centroid."
     },
     "min_team_distance": {
       "direction": "higher",
-      "definition": "Minimum sampled end-of-step center distance across all seven robots, in metres."
+      "definition": "Minimum sampled end-of-step center distance across the active robots, in metres."
     },
     "mpc_interventions": {
       "direction": "diagnostic",

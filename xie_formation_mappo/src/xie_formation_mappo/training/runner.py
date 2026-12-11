@@ -38,6 +38,7 @@ def train(config, root, initial_policy=None):
     settings = config["training"]
     algorithm_settings = config["mappo"]
     env_settings = EnvironmentConfig(**config["environment"])
+    config["environment"].setdefault("followers", env_settings.followers)
     environments = settings["num_envs"]
     total = settings["timesteps"]
     limit_values = (environments, total, settings["rollout_steps"], settings["checkpoint_steps"],

@@ -1,4 +1,4 @@
-"""Task configuration for the seven-Ranger ATT-MPC adaptation."""
+"""Task configuration for ATT-MPC on affine_rl scenes."""
 
 from dataclasses import dataclass
 import math
@@ -18,10 +18,14 @@ class EnvironmentConfig:
     max_yaw_rate: float = 0.75
     mpc_horizon: int = 20
     mpc_iterations: int = 30
+    # Older configs and checkpoints without this field describe seven cars.
+    followers: bool = True
 
     def __post_init__(self):
         if self.stage not in (1, 2) or self.map not in OBSTACLE_COURSES:
             raise ValueError("Expected stage 1 or 2 and a configured affine_rl map.")
+        if type(self.followers) is not bool:
+            raise ValueError("followers must be a boolean.")
         for value in (self.max_steps, self.mpc_horizon, self.mpc_iterations):
             if type(value) is not int or value < 1:
                 raise ValueError("Episode, horizon and iteration limits must be positive integers.")

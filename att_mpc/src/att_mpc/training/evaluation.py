@@ -25,6 +25,7 @@ def evaluate(args):
         raise ValueError("--episodes must be positive.")
 
     settings = EnvironmentConfig(**config["environment"])
+    config["environment"].setdefault("followers", settings.followers)
     env = CooperativeNavigationEnv(settings, render_mode="human" if args.render else None)
     rows = []
     try:

@@ -16,6 +16,9 @@ def main():
     parser.add_argument("--config", type=Path, default=ROOT / "configs/experiments/formation_mappo.yaml")
     parser.add_argument("--scenario", choices=SCENARIOS)
     parser.add_argument("--map")
+    parser.add_argument("--followers", action=argparse.BooleanOptionalAction, default=None,
+                        help="Choose seven policy-controlled cars or only the three leader-indexed cars")
+    parser.add_argument("--max-steps", type=int, help="Override the episode step limit")
     parser.add_argument("--dynamic-count", type=int)
     parser.add_argument("--seed", type=int)
     parser.add_argument("--device")
@@ -23,8 +26,9 @@ def main():
     parser.add_argument("--num-envs", type=int)
     parser.add_argument("--output-dir", type=Path)
     parser.add_argument("--init-from", type=Path, help="Load policy/value weights and restart optimizer")
-    parser.add_argument("--curriculum", action="store_true", help="Train open, static and mixed periods sequentially")
-    parser.add_argument("--curriculum-steps", nargs=3, type=int, metavar=("OPEN", "STATIC", "MIXED"))
+    parser.add_argument("--curriculum", action="store_true", help="Train open, static and optionally mixed periods")
+    parser.add_argument("--curriculum-steps", nargs="+", type=int, metavar="STEPS",
+                        help="Step budgets for OPEN STATIC [MIXED]")
     parser.add_argument("--smoke", action="store_true", help="Perform a short update on CPU")
     args = parser.parse_args()
     if args.curriculum and (args.scenario or args.timesteps):
@@ -38,13 +42,21 @@ def main():
         if value is not None:
             config["training"][key] = str(value.resolve()) if isinstance(value, Path) else value
     budgets = args.curriculum_steps or config["training"]["curriculum_steps"]
+    if args.curriculum and (len(budgets) not in (2, 3) or any(steps < 1 for steps in budgets)):
+        parser.error("The curriculum requires a positive budget for each of OPEN STATIC [MIXED].")
     if args.smoke:
         config["training"].update(timesteps=12, rollout_steps=6, num_envs=1, device="cpu")
         config["mappo"].update(epochs=1, minibatch_steps=6)
         if not args.output_dir:
             config["training"]["output_dir"] = None
-        budgets = [12, 12, 12]
-    initial = read_checkpoint(args.init_from)["policy"] if args.init_from else None
+        budgets = [12] * len(budgets)
+    initial = None
+    if args.init_from is not None:
+        snapshot = read_checkpoint(args.init_from)
+        source = snapshot["experiment"]["environment"]
+        if source.get("followers", True) != config["environment"].get("followers", True):
+            parser.error("Stage transfer requires the same --followers/--no-followers setting as the checkpoint.")
+        initial = snapshot["policy"]
     if args.curriculum:
         train_curriculum(config, ROOT, budgets, initial)
     else:

@@ -2,6 +2,7 @@ environment:
   scenario: static
   map: car-like-random
   walls: true
+  followers: false
   max_steps: 1500
   speed: 1.0
   observation_range: 10.0
@@ -17,7 +18,7 @@ training:
   num_envs: 1
   checkpoint_steps: 1000000
   output_dir: outputs
-  curriculum_steps: [1000000, 5000000, 5000000]
+  curriculum_steps: [1000000, 5000000]
 
 mappo:
   learning_rate: 0.0005

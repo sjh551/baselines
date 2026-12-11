@@ -1,4 +1,4 @@
-"""Seven autonomous agents in the existing affine_rl scenes."""
+"""Autonomous Ranger agents in the existing affine_rl scenes."""
 
 import gymnasium as gym
 from gymnasium import spaces
@@ -26,10 +26,16 @@ class CooperativeNavigationEnv(gym.Env):
         self.render_mode = render_mode
         self.task = DEFAULT_TASK
         self.formation = AffineFormation()
-        self.num_robots = self.formation.n_agents
+        self.n_leaders = self.formation.n_leaders
+        self.num_robots = self.formation.n_agents if settings.followers else self.n_leaders
+        self.nominal = self.formation.nominal[:self.num_robots]
+        self.leader_offsets = self.nominal[:self.n_leaders]
+        if not settings.followers:
+            self.leader_offsets = self.leader_offsets - self.leader_offsets.mean(axis=0)
+        self.active_edges = tuple(edge for edge in self.formation.edges if max(edge) < self.num_robots)
         self.course = OPEN_COURSE if settings.stage == 1 else OBSTACLE_COURSES[settings.map]
         self.world = UnicycleWorld(render_mode, self.task.physics_time_step)
-        distance = np.linalg.norm(self.formation.nominal[:, None] - self.formation.nominal, axis=-1)
+        distance = np.linalg.norm(self.nominal[:, None] - self.nominal, axis=-1)
         np.fill_diagonal(distance, np.inf)
         self.neighbors = np.argsort(distance, axis=1, kind="stable")[:, :2]
         self.reference = np.take_along_axis(distance, self.neighbors, axis=1)
@@ -64,10 +70,10 @@ class CooperativeNavigationEnv(gym.Env):
         forward = delta / np.linalg.norm(delta)
         self.frame = np.array([forward, [-forward[1], forward[0]]])
         heading = float(np.arctan2(delta[1], delta[0]))
-        initial = self.formation.nominal @ self.frame + start
+        initial = self.nominal @ self.frame + start
         obstacle_seed = int(self.np_random.integers(2**32)) if self.settings.stage == 2 else None
         self.world.reset_scene(self.course, self.goal, walls=self.settings.walls, obstacle_seed=obstacle_seed)
-        self.world.spawn_robots(initial, heading, self.formation.n_leaders)
+        self.world.spawn_robots(initial, heading, self.n_leaders)
         self.world.focus(initial.mean(axis=0))
         self.steps = self.hold_steps = self.longest_hold = 0
         self.goal_entry_step = self.goal_entry_speed = None
@@ -112,12 +118,11 @@ class CooperativeNavigationEnv(gym.Env):
 
         centroid_distance = float(np.linalg.norm(self.goal - positions.mean(axis=0)))
         max_speed = float(np.linalg.norm(velocities, axis=1).max())
-        n_leaders = self.formation.n_leaders
-        leaders = positions[:n_leaders]
-        desired = self.formation.desired_positions(leaders)
-        residual = positions[n_leaders:] - desired[n_leaders:]
-        tracking = float(np.sqrt(np.mean(np.sum(residual**2, axis=1))))
-        leader_residual = (leaders - desired.mean(axis=0)) @ self.frame.T - self.formation.nominal[:n_leaders]
+        leaders = positions[:self.n_leaders]
+        desired = self.formation.desired_positions(leaders) if self.settings.followers else leaders
+        residual = positions[self.n_leaders:] - desired[self.n_leaders:]
+        tracking = float(np.sqrt(np.mean(np.sum(residual**2, axis=1)))) if residual.size else 0.0
+        leader_residual = (leaders - desired.mean(axis=0)) @ self.frame.T - self.leader_offsets
         shape_error = float(np.sqrt(np.mean(np.sum(leader_residual**2, axis=1))))
         in_goal = centroid_distance < self.task.goal_tolerance
         if in_goal and self.goal_entry_step is None:
@@ -134,7 +139,7 @@ class CooperativeNavigationEnv(gym.Env):
         agent_rewards = rewards(distance_error, centroid_distance, proposal, executed,
                                 success=success, collision=collision)
         observation, self.closest_points = self.observations.encode(positions, yaw, self.goal, executed)
-        self.world.draw_formation(positions, self.formation.edges)
+        self.world.draw_formation(positions, self.active_edges)
         info = {
             "agent_rewards": agent_rewards,
             "nominal_action": proposal,

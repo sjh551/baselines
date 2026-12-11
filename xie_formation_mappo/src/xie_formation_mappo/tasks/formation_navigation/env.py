@@ -1,4 +1,4 @@
-"""Independent seven-robot control on the existing affine_rl task geometry."""
+"""Independent Ranger control on the existing affine_rl task geometry."""
 
 from dataclasses import replace
 
@@ -31,10 +31,16 @@ class FormationNavigationEnv(gym.Env):
             self.course = replace(course, obstacles=None)
         self.task = DEFAULT_TASK
         self.formation = AffineFormation()
-        self.agents = self.formation.n_agents
+        self.n_leaders = self.formation.n_leaders
+        self.agents = self.formation.n_agents if settings.followers else self.n_leaders
+        self.nominal = self.formation.nominal[:self.agents]
+        self.leader_offsets = self.nominal[:self.n_leaders]
+        if not settings.followers:
+            self.leader_offsets = self.leader_offsets - self.leader_offsets.mean(axis=0)
+        self.active_edges = tuple(edge for edge in self.formation.edges if max(edge) < self.agents)
         self.world = FormationWorld(render_mode, self.task.physics_time_step)
         self.encoder = ObservationEncoder(self.agents, settings.observation_range, settings.speed)
-        self.reward = FormationReward(self.formation.nominal, settings.reward_weights, self.task.goal_tolerance)
+        self.reward = FormationReward(self.nominal, settings.reward_weights, self.task.goal_tolerance)
         self.pairs = np.triu_indices(self.agents, k=1)
         self.action_space = spaces.Box(-1.0, 1.0, (self.agents, 2), dtype=np.float32)
         shapes = {"self": (), "neighbors": (self.agents - 1,), "static": (), "dynamic": (MAX_DYNAMIC,)}
@@ -52,11 +58,11 @@ class FormationNavigationEnv(gym.Env):
         forward = direction / np.linalg.norm(direction)
         self.frame = np.array([forward, [-forward[1], forward[0]]])
         self.heading = float(np.arctan2(direction[1], direction[0]))
-        initial = self.formation.nominal @ self.frame + start
+        initial = self.nominal @ self.frame + start
         active = self.settings.scenario != "open"
         obstacle_seed = int(self.np_random.integers(2**32)) if active else None
         self.world.reset_scene(self.course, self.goal, walls=self.settings.walls, obstacle_seed=obstacle_seed)
-        self.world.spawn_robots(initial, self.heading, self.formation.n_leaders)
+        self.world.spawn_robots(initial, self.heading, self.n_leaders)
         if self.settings.scenario in ("mixed", "dynamic"):
             self.world.add_crossings(start, self.goal, self.course, self.np_random,
                                      self.settings.dynamic_count, self.settings.dynamic_speed)
@@ -74,7 +80,7 @@ class FormationNavigationEnv(gym.Env):
             raise gym.error.ResetNeeded("Call reset() before step().")
         command = np.asarray(action, dtype=np.float32)
         if command.shape != self.action_space.shape or not np.isfinite(command).all():
-            raise ValueError("Expected a finite (7, 2) action.")
+            raise ValueError(f"Expected a finite ({self.agents}, 2) action.")
         velocity = limit_speed(np.clip(command, -1, 1) * self.settings.speed, self.settings.speed) @ self.frame
         collision = self.world.advance_commands(velocity, self.heading, self.task.physics_substeps,
                                                 self.task.distributed_substeps)
@@ -89,11 +95,11 @@ class FormationNavigationEnv(gym.Env):
             collision = "Wall_Out"
         goal_distance = float(np.linalg.norm(positions.mean(axis=0) - self.goal))
         speed = float(np.linalg.norm(velocities, axis=1).max())
-        leaders = positions[:self.formation.n_leaders]
-        desired = self.formation.desired_positions(leaders)
-        tracking = positions[self.formation.n_leaders:] - desired[self.formation.n_leaders:]
-        tracking_error = float(np.sqrt(np.mean(np.sum(tracking**2, axis=1))))
-        shape = (leaders - desired.mean(axis=0)) @ self.frame.T - self.formation.nominal[:len(leaders)]
+        leaders = positions[:self.n_leaders]
+        desired = self.formation.desired_positions(leaders) if self.settings.followers else leaders
+        tracking = positions[self.n_leaders:] - desired[self.n_leaders:]
+        tracking_error = float(np.sqrt(np.mean(np.sum(tracking**2, axis=1)))) if tracking.size else 0.0
+        shape = (leaders - desired.mean(axis=0)) @ self.frame.T - self.leader_offsets
         shape_error = float(np.sqrt(np.mean(np.sum(shape**2, axis=1))))
         reached = goal_distance < self.task.goal_tolerance and collision is None
         holding = (reached and speed <= self.task.goal_stop_speed
@@ -117,7 +123,7 @@ class FormationNavigationEnv(gym.Env):
             self.settings.speed, collision, success,
         )
         self.previous = velocity
-        self.world.draw_formation(positions, self.formation.edges)
+        self.world.draw_formation(positions, self.active_edges)
         info = {
             "reason": collision or ("Success" if success else "Timeout" if truncated else ""),
             "is_success": bool(success), "reached": bool(reached),

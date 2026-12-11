@@ -1,4 +1,4 @@
-"""Scenario and control settings for seven ground robots."""
+"""Scenario and control settings for Ranger teams."""
 
 from dataclasses import dataclass
 from math import isfinite
@@ -19,10 +19,14 @@ class EnvironmentConfig:
     dynamic_count: int
     dynamic_speed: float
     reward_weights: tuple
+    # Older configs and checkpoints without this field describe seven cars.
+    followers: bool = True
 
     def __post_init__(self):
         if self.scenario not in SCENARIOS or self.map not in OBSTACLE_COURSES:
             raise ValueError("Expected an available scenario and affine_rl map.")
+        if type(self.followers) is not bool:
+            raise ValueError("followers must be a boolean.")
         if type(self.max_steps) is not int or self.max_steps < 1:
             raise ValueError("max_steps must be a positive integer.")
         if type(self.dynamic_count) is not int or not 1 <= self.dynamic_count <= 5:

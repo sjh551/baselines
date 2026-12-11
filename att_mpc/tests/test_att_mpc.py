@@ -14,6 +14,7 @@ from att_mpc.tasks.cooperative_navigation.config import EnvironmentConfig
 from att_mpc.tasks.cooperative_navigation.env import CooperativeNavigationEnv
 from att_mpc.training.policy import AttentionCritic, LocalActor
 from att_mpc.training.sac import ReplayBuffer
+from robot_rl.tasks.formation_navigation.env import FormationPyBulletEnv
 
 
 class PredictiveFilterTests(unittest.TestCase):
@@ -58,6 +59,39 @@ class PredictiveFilterTests(unittest.TestCase):
 
 
 class IntegrationTests(unittest.TestCase):
+    def test_three_leaders_match_affine_rl_scene_and_metrics_in_both_stages(self):
+        for stage, obstacle_count in ((1, 0), (2, 23)):
+            with self.subTest(stage=stage):
+                settings = EnvironmentConfig(stage=stage, map="car-like-random", followers=False)
+                env = CooperativeNavigationEnv(settings)
+                affine = FormationPyBulletEnv(enable_obstacles=(stage == 2), obstacle_map=settings.map,
+                                              enable_followers=False)
+                try:
+                    observation, _ = env.reset(seed=1000)
+                    affine.reset(seed=1000)
+                    self.assertEqual(env.num_robots, 3)
+                    self.assertEqual(len(env.world.robot_ids), 3)
+                    self.assertEqual(len(env.filters), 3)
+                    self.assertEqual(len(env.world.obstacle_ids), obstacle_count)
+                    self.assertEqual(env.world.obstacles, affine.world.obstacles)
+                    np.testing.assert_allclose(env.goal, affine.goal_position)
+                    np.testing.assert_allclose(env.world.robot_states()[0], affine.world.robot_states()[0])
+                    self.assertTrue(env.observation_space.contains(observation))
+                    self.assertEqual(env.action_space.shape, (3, 2))
+                    for i, neighbors in enumerate(env.neighbors):
+                        self.assertEqual(set(neighbors), set(range(3)) - {i})
+
+                    _, reward, _, _, info = env.step(np.zeros((3, 2), dtype=np.float32))
+                    measured = affine._measure_formation(env.world.robot_states()[0])
+                    self.assertTrue(np.isfinite(reward))
+                    self.assertEqual(info["agent_rewards"].shape, (3,))
+                    self.assertEqual(info["formation_error"], measured.tracking_error)
+                    self.assertAlmostEqual(info["shape_error"], measured.shape_error)
+                    self.assertAlmostEqual(info["goal_distance"], measured.goal_distance)
+                finally:
+                    env.close()
+                    affine.close()
+
     def test_reset_observation_and_executed_action(self):
         env = CooperativeNavigationEnv(EnvironmentConfig(stage=1, max_steps=3, mpc=False))
         try:

@@ -1,4 +1,4 @@
-"""Reward scalarization and the three-period curriculum from the paper."""
+"""Reward scalarization and staged training for formation navigation."""
 
 from copy import deepcopy
 import numpy as np
@@ -9,13 +9,14 @@ from .runner import make_run_directory, train
 
 
 def train_curriculum(config, root, budgets, initial_policy=None):
-    if len(budgets) != 3 or any(steps < 1 for steps in budgets):
-        raise ValueError("A curriculum requires one positive budget for each of open, static and mixed.")
+    if len(budgets) not in (2, 3) or any(steps < 1 for steps in budgets):
+        raise ValueError("A curriculum requires a positive budget for open, static and optionally mixed.")
     settings = config["training"]
     parent = (make_run_directory(root, settings["output_dir"], "curriculum_")
               if settings["output_dir"] is not None else None)
     phases = []
-    for mode, steps in zip(("open", "static", "mixed"), budgets, strict=True):
+    modes = ("open", "static", "mixed")[:len(budgets)]
+    for mode, steps in zip(modes, budgets, strict=True):
         phase = deepcopy(config)
         phase["environment"]["scenario"] = mode
         phase["training"]["timesteps"] = steps

@@ -39,8 +39,8 @@ class EnvironmentTests(unittest.TestCase):
         finally:
             env.close()
 
-    def test_static_scene_matches_affine_rl(self):
-        env = FormationNavigationEnv(settings())
+    def test_seven_car_static_scene_matches_affine_rl(self):
+        env = FormationNavigationEnv(settings(followers=True))
         reference = FormationPyBulletEnv(obstacle_map="car-like-random", enable_followers=True)
         try:
             obs, _ = env.reset(seed=1001)
@@ -54,12 +54,44 @@ class EnvironmentTests(unittest.TestCase):
             env.close()
             reference.close()
 
+    def test_default_three_car_curriculum_matches_affine_rl(self):
+        for scenario, obstacle_count in (("open", 0), ("static", 23)):
+            with self.subTest(scenario=scenario):
+                env = FormationNavigationEnv(settings(scenario=scenario))
+                reference = FormationPyBulletEnv(enable_obstacles=(scenario == "static"),
+                                                 obstacle_map=env.settings.map, enable_followers=False)
+                try:
+                    obs, _ = env.reset(seed=1000)
+                    reference.reset(seed=1000)
+                    self.assertEqual(len(env.world.robot_ids), 3)
+                    self.assertEqual(len(env.world.obstacle_ids), obstacle_count)
+                    self.assertFalse(env.world.crossings)
+                    self.assertEqual(env.world.obstacles, reference.world.obstacles)
+                    np.testing.assert_allclose(env.world.robot_states()[0], reference.world.robot_states()[0])
+                    np.testing.assert_allclose(env.goal, reference.goal_position)
+                    self.assertEqual(env.action_space.shape, (3, 2))
+                    self.assertTrue(env.observation_space.contains(obs))
+                    self.assertEqual(obs["neighbors"].shape, (3, 2, 5))
+                    self.assertTrue(obs["dynamic_mask"].all())
+
+                    _, reward, _, _, info = env.step(np.zeros(env.action_space.shape))
+                    measured = reference._measure_formation(env.world.robot_states()[0])
+                    self.assertTrue(np.isfinite(reward))
+                    self.assertEqual(info["agent_rewards"].shape, (3,))
+                    self.assertEqual(info["formation_error"], measured.tracking_error)
+                    self.assertAlmostEqual(info["goal_distance"], measured.goal_distance)
+                    self.assertAlmostEqual(info["shape_error"], measured.shape_error)
+                    self.assertLess(info["laplacian_error"], 1e-4)
+                finally:
+                    env.close()
+                    reference.close()
+
     def test_crossings_move_as_collision_bodies_and_reset_deterministically(self):
         env = FormationNavigationEnv(settings(scenario="mixed"))
         try:
             env.reset(seed=1002)
             points, velocities = env.world.dynamic_states()
-            obs, _, terminated, _, info = env.step(np.zeros((7, 2)))
+            obs, _, terminated, _, info = env.step(np.zeros(env.action_space.shape))
             self.assertFalse(terminated, info)
             next_points, _ = env.world.dynamic_states()
             self.assertTrue(np.all(np.linalg.norm(next_points - points, axis=1) > 0))

@@ -16,7 +16,7 @@ def load_config(path: Path):
 
 
 def override_environment(config, args):
-    for name in ("stage", "map", "mpc", "max_steps"):
+    for name in ("stage", "map", "mpc", "max_steps", "followers"):
         value = getattr(args, name, None)
         if value is not None:
             config["environment"][name] = value

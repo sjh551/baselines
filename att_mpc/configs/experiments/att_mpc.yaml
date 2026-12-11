@@ -2,6 +2,7 @@ environment:
   stage: 2
   map: car-like-random
   walls: true
+  followers: false
   max_steps: 1500
   lidar_range: 7.0
   mpc: true

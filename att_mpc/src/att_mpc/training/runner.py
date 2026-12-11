@@ -39,12 +39,13 @@ def train(config, root, init_from=None):
     device = select_device(settings["device"])
     if torch.device(device).type == "cpu":
         torch.set_num_threads(1)
+    environment = EnvironmentConfig(**config["environment"])
+    config["environment"].setdefault("followers", environment.followers)
     initial = torch.load(init_from, map_location="cpu", weights_only=True) if init_from is not None else None
     if initial is not None:
-        source = initial["experiment"]["environment"]
-        target = config["environment"]
-        for key in ("mpc", "lidar_range", "max_linear_speed", "max_yaw_rate"):
-            if source[key] != target[key]:
+        source = EnvironmentConfig(**initial["experiment"]["environment"])
+        for key in ("followers", "mpc", "lidar_range", "max_linear_speed", "max_yaw_rate"):
+            if getattr(source, key) != getattr(environment, key):
                 raise ValueError(f"Stage transfer requires the same {key} in both experiments.")
 
     out = None
@@ -60,7 +61,7 @@ def train(config, root, init_from=None):
         )
         print(f"run_dir={out}", flush=True)
 
-    env = CooperativeNavigationEnv(EnvironmentConfig(**config["environment"]))
+    env = CooperativeNavigationEnv(environment)
     writer = None
     try:
         writer = SummaryWriter(out / "tensorboard") if out else None
