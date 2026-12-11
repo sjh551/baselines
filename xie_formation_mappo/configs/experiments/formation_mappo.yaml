@@ -1,0 +1,39 @@
+environment:
+  scenario: static
+  map: car-like-random
+  walls: true
+  max_steps: 1500
+  speed: 1.0
+  observation_range: 10.0
+  dynamic_count: 2
+  dynamic_speed: 1.0
+  reward_weights: [0.14240923087088264, 0.1264834494007547, 0.2187620445033934, 0.5123452752249692]
+
+training:
+  seed: 0
+  device: auto
+  timesteps: 5000000
+  rollout_steps: 256
+  num_envs: 1
+  checkpoint_steps: 1000000
+  output_dir: outputs
+  curriculum_steps: [1000000, 5000000, 5000000]
+
+mappo:
+  learning_rate: 0.0005
+  gamma: 0.995
+  gae_lambda: 0.95
+  epochs: 4
+  minibatch_steps: 64
+  clip: 0.1
+  entropy_coef: 0.001
+  grad_norm: 10.0
+
+evaluation:
+  first_seed: 1000
+  episodes: 100
+  satisfaction:
+    formation: 0.7
+    flight: 0.3
+    obstacle: 0.85
+    action: 0.7

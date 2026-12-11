@@ -1,0 +1,16 @@
+{
+  "baseline": "Xie Formation MAPPO (IROS 2025), adapted to seven Ranger robots in affine_rl",
+  "source_revision": "c4f1a6b73cde79ddbad96d7956475d3fb929c3ba",
+  "evaluation_seeds": "1000–1099 by default",
+  "weight_validation_seeds": "2000–2019 by default",
+  "metrics": {
+    "success_rate": "Fraction satisfying the common affine_rl goal, affine tracking, nominal shape, speed and hold conditions",
+    "collision_rate": "Fraction terminated by team separation, wall, static obstacle or dynamic obstacle contact",
+    "timeout_rate": "Fraction reaching the time limit without termination",
+    "collision_free_reach_rate": "Fraction that entered the goal radius and completed the episode without collision",
+    "formation_maintenance": "Mean episode-level unnormalized Laplacian distance among collision-free goal-reaching episodes, or null if none",
+    "satisfaction_rate": "Fraction reaching without collision and satisfying all four episode-average score thresholds",
+    "min_team_distance": "Minimum over decision-step pairwise robot-center distances, in metres"
+  },
+  "provenance": "Diagnostic train/evaluate, curriculum and search verified. No full-training comparative scores."
+}
