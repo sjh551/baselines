@@ -12,8 +12,10 @@ import _project  # noqa: F401, E402
 from att_mpc.controllers.mpc import PredictiveFilter
 from att_mpc.tasks.cooperative_navigation.config import EnvironmentConfig
 from att_mpc.tasks.cooperative_navigation.env import CooperativeNavigationEnv
+from att_mpc.training.config import load_config
 from att_mpc.training.policy import AttentionCritic, LocalActor
-from att_mpc.training.sac import ReplayBuffer
+from att_mpc.training.runner import train
+from att_mpc.training.sac import AttentionSAC, MAX_LOG_ALPHA, MIN_LOG_ALPHA, ReplayBuffer
 from robot_rl.tasks.formation_navigation.env import FormationPyBulletEnv
 
 
@@ -137,6 +139,31 @@ class IntegrationTests(unittest.TestCase):
         self.assertEqual(q1.shape, (2, 7))
         self.assertTrue(q2.isfinite().all())
         self.assertTrue((repeated.std(dim=0) > 0.01).all())
+
+    def test_alpha_stays_bounded_under_large_negative_rewards(self):
+        sac = AttentionSAC(3, 13, 40, "cpu", learning_rate=0.05, gamma=0.99, tau=0.001, reward_scale=2.0)
+        buffer = ReplayBuffer(32, seed=0)
+        obs = {"state": np.zeros((3, 13), np.float32), "lidar": np.ones((3, 40), np.float32)}
+        action = np.tile(np.array([1.0, -1.0], np.float32), (3, 1))
+        for _ in range(16):
+            buffer.add(obs, action, np.full(3, -7000.0, np.float32), obs, True)
+        for _ in range(25):
+            logs = sac.update(buffer, 8)
+        self.assertTrue(all(np.isfinite(v) for v in logs.values()))
+        self.assertLessEqual(logs["alpha"], float(np.exp(MAX_LOG_ALPHA)) + 1e-6)
+        self.assertGreaterEqual(logs["alpha"], float(np.exp(MIN_LOG_ALPHA)) - 1e-6)
+
+    def test_parallel_env_training_preserves_exact_step_and_update_counts(self):
+        root = Path(__file__).resolve().parents[1]
+        config = load_config(root / "configs/experiments/att_mpc.yaml")
+        config["environment"].update(stage=1, followers=False, mpc=False, max_steps=5)
+        config["training"].update(timesteps=10, warmup_steps=4, num_envs=2, update_every=1,
+                                  device="cpu", output_dir=None)
+        config["sac"].update(batch_size=4, replay_size=32)
+        summary = train(config, root)
+        self.assertEqual(summary["steps"], 10)
+        self.assertEqual(summary["updates"], 6)
+        self.assertGreaterEqual(summary["episodes"], 2)
 
 
 if __name__ == "__main__":

@@ -29,6 +29,7 @@ class CooperativeNavigationEnv(gym.Env):
         self.n_leaders = self.formation.n_leaders
         self.num_robots = self.formation.n_agents if settings.followers else self.n_leaders
         self.nominal = self.formation.nominal[:self.num_robots]
+        self.slot_offsets = self.nominal - self.nominal.mean(axis=0)
         self.leader_offsets = self.nominal[:self.n_leaders]
         if not settings.followers:
             self.leader_offsets = self.leader_offsets - self.leader_offsets.mean(axis=0)
@@ -71,6 +72,7 @@ class CooperativeNavigationEnv(gym.Env):
         self.frame = np.array([forward, [-forward[1], forward[0]]])
         heading = float(np.arctan2(delta[1], delta[0]))
         initial = self.nominal @ self.frame + start
+        self.slot_goals = self.slot_offsets @ self.frame + self.goal
         obstacle_seed = int(self.np_random.integers(2**32)) if self.settings.stage == 2 else None
         self.world.reset_scene(self.course, self.goal, walls=self.settings.walls, obstacle_seed=obstacle_seed)
         self.world.spawn_robots(initial, heading, self.n_leaders)
@@ -81,7 +83,10 @@ class CooperativeNavigationEnv(gym.Env):
         for controller in self.filters:
             controller.reset()
         positions, _, yaw, _ = self.world.robot_states()
-        observation, self.closest_points = self.observations.encode(positions, yaw, self.goal, self.previous)
+        self.prev_slot_distance = np.linalg.norm(self.slot_goals - positions, axis=1)
+        observation, self.closest_points = self.observations.encode(
+            positions, yaw, self.goal, self.previous, slot_goals=self.slot_goals,
+        )
         self._needs_reset = False
         return observation, {}
 
@@ -117,7 +122,8 @@ class CooperativeNavigationEnv(gym.Env):
             collision = "Wall_Out"
 
         centroid_distance = float(np.linalg.norm(self.goal - positions.mean(axis=0)))
-        max_speed = float(np.linalg.norm(velocities, axis=1).max())
+        speeds = np.linalg.norm(velocities, axis=1)
+        max_speed = float(speeds.max())
         leaders = positions[:self.n_leaders]
         desired = self.formation.desired_positions(leaders) if self.settings.followers else leaders
         residual = positions[self.n_leaders:] - desired[self.n_leaders:]
@@ -127,8 +133,10 @@ class CooperativeNavigationEnv(gym.Env):
         in_goal = centroid_distance < self.task.goal_tolerance
         if in_goal and self.goal_entry_step is None:
             self.goal_entry_step, self.goal_entry_speed = self.steps, max_speed
-        holding = (collision is None and in_goal and max_speed <= self.task.goal_stop_speed
-                   and tracking <= self.task.success_tracking_error and shape_error <= self.task.success_shape_error)
+        ready_to_park = (collision is None and in_goal
+                         and tracking <= self.task.success_tracking_error
+                         and shape_error <= self.task.success_shape_error)
+        holding = ready_to_park and max_speed <= self.task.goal_stop_speed
         self.hold_steps = self.hold_steps + 1 if holding else 0
         self.longest_hold = max(self.longest_hold, self.hold_steps)
         success = self.hold_steps >= self.task.goal_hold_steps
@@ -136,9 +144,17 @@ class CooperativeNavigationEnv(gym.Env):
         truncated = not terminated and self.steps >= self.settings.max_steps
         self._needs_reset = terminated or truncated
         distance_error = np.linalg.norm(positions[self.neighbors] - positions[:, None, :], axis=-1) - self.reference
-        agent_rewards = rewards(distance_error, centroid_distance, proposal, executed,
-                                success=success, collision=collision)
-        observation, self.closest_points = self.observations.encode(positions, yaw, self.goal, executed)
+        slot_distance = np.linalg.norm(self.slot_goals - positions, axis=1)
+        agent_rewards = rewards(
+            distance_error, centroid_distance, proposal, executed,
+            prev_slot_distance=self.prev_slot_distance, slot_distance=slot_distance,
+            speeds=speeds, shape_error=shape_error, ready_to_park=ready_to_park,
+            holding=holding, success=success, collision=collision,
+        )
+        self.prev_slot_distance = slot_distance
+        observation, self.closest_points = self.observations.encode(
+            positions, yaw, self.goal, executed, slot_goals=self.slot_goals,
+        )
         self.world.draw_formation(positions, self.active_edges)
         info = {
             "agent_rewards": agent_rewards,
