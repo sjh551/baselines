@@ -37,10 +37,9 @@ class LocalActor(nn.Module):
         forward = raw[..., 0].sigmoid()
         turn = raw[..., 1].tanh()
         action = torch.stack((forward, turn), dim=-1)
-        log_jacobian = torch.stack((
-            F.logsigmoid(raw[..., 0]) + F.logsigmoid(-raw[..., 0]),
-            2 * (math.log(2) - raw[..., 1] - F.softplus(-2 * raw[..., 1])),
-        ), dim=-1)
+        # Match the upstream SAC_ATT bounded squashing correction (ACTION_MAX = 0.75)
+        # so cruising (v -> 1) and braking (v -> 0) do not produce unbounded log-probs.
+        log_jacobian = torch.log(1.0 - (0.75 * action).pow(2) + 1e-6)
         return action, (normal.log_prob(raw) - log_jacobian).sum(dim=-1)
 
 
@@ -52,7 +51,7 @@ class AttentionCritic(nn.Module):
         self.head_size = 32
         width = self.heads * self.head_size
         self.lidar = scan_encoder(scan_size)
-        self.encoder = nn.Sequential(nn.BatchNorm1d(state_size + 12, affine=False),
+        self.encoder = nn.Sequential(nn.LayerNorm(state_size + 12, elementwise_affine=False),
                                      nn.Linear(state_size + 12, width), nn.LeakyReLU())
         self.keys = nn.Linear(width, width, bias=False)
         self.values = nn.Sequential(nn.Linear(width, width), nn.LeakyReLU())

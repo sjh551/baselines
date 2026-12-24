@@ -21,6 +21,7 @@ python baselines/att_mpc/scripts/train.py --map car-like-random --seed 0 --no-mp
 
 # 按 checkpoint 内的实验配置，用种子 1000–1099 作确定性评估
 python baselines/att_mpc/scripts/evaluate.py "baselines/att_mpc/outputs/<运行目录>/att_mpc.pt"
+python scripts/evaluate.py --stage 1 "outputs/att_mpc_s1_mzftqagi/att_mpc.pt"
 ```
 
 `--stage 1` 无内部障碍，默认保留场地边界。`--stage 2` 默认使用 `car-like-random`，也可指定 `car-like` 或 `forest`。默认实验的 `followers: false` 对两个阶段生效，`--followers` 可恢复七车版本。七车版本中七台车均由 ATT-MPC 控制。训练支持 `--timesteps`、`--max-steps`、`--device` 和 `--output-dir`。上述命令分别用 100 万步和默认的 500 万步，可按实验预算调整。评估按 checkpoint 恢复车数，带有 `--map`、`--episodes`、`--first-seed`、`--render` 与 `--no-mpc` 选项。评估时关闭 MPC 考察已训练策略对安全层的依赖，训练时关闭 MPC 得到 ATT 对照。

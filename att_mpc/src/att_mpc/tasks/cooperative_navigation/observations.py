@@ -22,7 +22,7 @@ class LocalObservations:
         self.scale = np.array([max_linear_speed, max_yaw_rate])
         self.bearings = np.linspace(-np.pi, np.pi, SCAN_SIZE, endpoint=False)
 
-    def encode(self, positions, yaw, goal, previous_command):
+    def encode(self, positions, yaw, goal, previous_command, slot_goals=None):
         headings = yaw[:, None] + self.bearings
         directions = np.stack((np.cos(headings), np.sin(headings)), axis=-1)
         origins = np.broadcast_to(positions[:, None, :], directions.shape)
@@ -38,7 +38,8 @@ class LocalObservations:
         hits = origins[rows, best] + (self.range * nearest[:, None]) * directions[rows, best]
         points = [point if fraction < 1.0 else None for point, fraction in zip(hits, nearest, strict=True)]
         distances, angles = polar(positions[self.neighbors] - positions[:, None, :], yaw[:, None])
-        goal_dist, goal_angle = polar(goal - positions, yaw)
+        targets = goal if slot_goals is None else slot_goals
+        goal_dist, goal_angle = polar(targets - positions, yaw)
         centroid_distance = np.linalg.norm(goal - positions.mean(axis=0))
         state = np.column_stack((
             distances / self.range, angles, self.reference / self.range,

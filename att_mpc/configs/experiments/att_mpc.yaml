@@ -14,6 +14,8 @@ environment:
 training:
   seed: 0
   device: auto
+  num_envs: 16
+  update_every: 1
   timesteps: 5000000
   warmup_steps: 2000
   checkpoint_steps: 1000000
@@ -25,7 +27,7 @@ sac:
   learning_rate: 0.0003
   gamma: 0.99
   tau: 0.001
-  reward_scale: 2.0
+  reward_scale: 1.0
 
 evaluation:
   first_seed: 1000
