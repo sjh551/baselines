@@ -201,7 +201,7 @@ def save_model(path, actor, critic, optimizer, env, steps):
     temporary.replace(path)
 
 
-def train(experiment, root, *, resume=None, initialize=None):
+def train(experiment, root, *, resume=None, initialize=None, randomize_leaders=False):
     cfg, ppo = experiment.training, experiment.ppo
     environment = experiment.environment
     if environment.followers and environment.follower_control != "distributed":
@@ -242,7 +242,8 @@ def train(experiment, root, *, resume=None, initialize=None):
     checkpoint_dir.mkdir()
     (out / "experiment.yaml").write_text(yaml.safe_dump(asdict(experiment), sort_keys=False), encoding="utf-8")
     print(f"run_dir={out}", flush=True)
-    factories = [partial(make_env, environment, cfg.parking_practice_probability)] * count
+    factories = [partial(make_env, environment, cfg.parking_practice_probability,
+                         randomize_leaders=randomize_leaders)] * count
     env = DummyVecEnv(factories) if count == 1 else SubprocVecEnv(factories, start_method="spawn")
     try:
         if ppo.normalize_reward:

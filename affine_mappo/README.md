@@ -15,6 +15,7 @@ python baselines/affine_mappo/scripts/train.py --stage 1 --timesteps 1000000 --n
 
 # 第二阶段。新场景从第一阶段的 Actor 和 Critic 权重初始化
 python baselines/affine_mappo/scripts/train.py --stage 2 --map car-like-random --timesteps 5000000 --num-envs 16 --init-from "<stage1>/formation_mappo.pt"
+python scripts/train.py --stage 2 --map car-like-random --timesteps 5000000 --num-envs 16 --init-from "<stage1>/formation_mappo.pt"
 
 # 同阶段续训。timesteps 是新增的环境步数
 python baselines/affine_mappo/scripts/train.py --resume-from "<stage2>/formation_mappo.pt" --timesteps 1000000
@@ -30,6 +31,14 @@ python baselines/affine_mappo/scripts/train.py --stage 1 --no-followers --init-f
 
 # 打开原工程的 PyBullet GUI，或加 --headless 保存平面轨迹图
 python baselines/affine_mappo/scripts/play.py "<stage2>/formation_mappo.pt"
+
+# 随机领导者训练（三车模式，每回合从 7 车标称构型中随机抽取 3 台非共线领导者）
+python scripts/train.py --stage 2 --map car-like-random --randomize-leaders --timesteps 5000000 --num-envs 16 --device cuda --init-from "<stage2>/formation_mappo.pt" --reset-action-std 0.3
+
+# 指定或随机领导者评估与回放（支持 --cbf-qp）
+python scripts/evaluate.py "<stage2>/formation_mappo.pt" --leaders 0,5,6 --cbf-qp --device cuda
+python scripts/evaluate.py "<stage2>/formation_mappo.pt" --randomize-leaders --cbf-qp --device cuda
+python scripts/play.py "<stage2>/formation_mappo.pt" --leaders 0,5,6 --cbf-qp --seed 1000
 ```
 
 每次训练写入独立的运行目录，包含 `experiment.yaml`、`run_settings.json`、TensorBoard、周期 checkpoint 和最终模型。移动 checkpoint 时请保留运行目录的 `experiment.yaml`，或用 `--config` 指定对应配置。v2 用 `--resume-from` 恢复网络、优化器、奖励归一化统计和累计步数，PyBullet 从新回合开始。用 `--init-from` 可加载 v1 或 v2 的网络权重，从新的优化器、步数和奖励统计开始。v1 新增的四项输入权重初始化为零，原全局标准差用于初始化新探索头的偏置。v1 的动作以动态坐标系解释，直接续训、评估和回放请使用 v2 checkpoint。旧运行目录可能保存了七车设置，按需要明确传 `--no-followers` 或 `--followers`。

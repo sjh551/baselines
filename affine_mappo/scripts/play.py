@@ -1,6 +1,5 @@
 """Replay learned MAPPO actions in PyBullet or save a headless trajectory."""
 import argparse
-from dataclasses import replace
 import importlib.util
 from pathlib import Path
 
@@ -20,16 +19,15 @@ def main():
     parser.add_argument("checkpoint", type=Path)
     parser.add_argument("--device", default="cpu")
     parser.add_argument("--seed", type=int)
-    parser.add_argument("--max-steps", type=int)
     parser.add_argument("--output-dir", type=Path)
+    parser.add_argument("--leaders", help="Comma-separated 3 leader indices from the 7-robot formation, e.g. 0,5,6.")
+    parser.add_argument("--randomize-leaders", action="store_true",
+                        help="Randomly sample 3 non-collinear leaders each episode.")
     parser.add_argument("--headless", action="store_true", help="Save one trajectory without opening a window.")
     args = parser.parse_args()
     experiment = experiment_from_args(parser, args, ROOT / "configs/experiments/formation_mappo.yaml",
                                       model=args.checkpoint)
     environment = experiment.environment
-    if args.max_steps is not None:
-        environment = replace(environment, max_steps=args.max_steps)
-    environment.validate()
     torch.set_num_threads(min(torch.get_num_threads(), 4))
     try:
         policy = load_policy(args.checkpoint, device_for(args.device))
@@ -37,7 +35,9 @@ def main():
         parser.error(str(exc))
     seed = experiment.training.seed
     recorder = TrajectoryRecorder(args.output_dir or args.checkpoint.parent / "play", seed)
-    env = make_env(environment, render_mode=None if args.headless else "human")
+    leader_indices = tuple(int(x) for x in args.leaders.split(",")) if args.leaders else None
+    env = make_env(environment, render_mode=None if args.headless else "human",
+                   randomize_leaders=args.randomize_leaders, leader_indices=leader_indices)
     reason = "Stopped"
     try:
         if args.headless:

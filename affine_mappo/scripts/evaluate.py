@@ -1,7 +1,6 @@
 """Evaluate MAPPO on the original affine_rl task metrics and test seeds."""
 import argparse
 from collections import Counter
-from dataclasses import replace
 import json
 from pathlib import Path
 from statistics import fmean
@@ -22,18 +21,17 @@ def main():
     parser.add_argument("--device", default="cpu")
     parser.add_argument("--episodes", type=int)
     parser.add_argument("--first-seed", type=int)
-    parser.add_argument("--max-steps", type=int)
     parser.add_argument("--sample-actions", action="store_true")
     parser.add_argument("--sustained-parking", action="store_true",
                         help="After the first successful stop, keep policy control for five simulation seconds.")
+    parser.add_argument("--leaders", help="Comma-separated 3 leader indices from the 7-robot formation, e.g. 0,5,6.")
+    parser.add_argument("--randomize-leaders", action="store_true",
+                        help="Randomly sample 3 non-collinear leaders each episode.")
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     experiment = experiment_from_args(parser, args, ROOT / "configs/experiments/formation_mappo.yaml",
                                       model=args.checkpoint)
     cfg = experiment.environment
-    if args.max_steps is not None:
-        cfg = replace(cfg, max_steps=args.max_steps)
-    cfg.validate()
     seeds = experiment.evaluation.seeds
     count = len(seeds) if args.episodes is None else args.episodes
     if count < 1:
@@ -47,7 +45,8 @@ def main():
         policy = load_policy(args.checkpoint, device_for(args.device))
     except ValueError as exc:
         parser.error(str(exc))
-    env = make_env(cfg)
+    leader_indices = tuple(int(x) for x in args.leaders.split(",")) if args.leaders else None
+    env = make_env(cfg, randomize_leaders=args.randomize_leaders, leader_indices=leader_indices)
     try:
         episodes = [evaluate_episode(env, policy, seed, sample_actions=args.sample_actions,
                                      sustained_parking=args.sustained_parking) for seed in seeds[:count]]

@@ -13,7 +13,6 @@ def main():
     add_environment_arguments(parser)
     parser.add_argument("--num-envs", type=int)
     parser.add_argument("--timesteps", type=int, help="Additional environment transitions.")
-    parser.add_argument("--max-steps", type=int, help="Maximum steps per episode.")
     parser.add_argument("--device")
     parser.add_argument("--seed", type=int)
     parser.add_argument("--output-dir")
@@ -22,11 +21,11 @@ def main():
     source.add_argument("--resume-from", type=Path, help="Restore model, optimizer and reward statistics.")
     source.add_argument("--init-from", type=Path, help="Initialize weights for a new stage or run.")
     parser.add_argument("--smoke", action="store_true", help="32 transitions with real CPU updates and checkpoints.")
+    parser.add_argument("--randomize-leaders", action="store_true",
+                        help="Randomly sample 3 non-collinear leaders from the 7-robot nominal formation each episode.")
     args = parser.parse_args()
     default = ROOT / "configs/experiments/formation_mappo.yaml"
     experiment = experiment_from_args(parser, args, default, model=args.resume_from or args.init_from)
-    if args.max_steps is not None:
-        experiment = replace(experiment, environment=replace(experiment.environment, max_steps=args.max_steps))
     if args.smoke:
         experiment = replace(
             experiment, training=replace(experiment.training, device="cpu", num_envs=args.num_envs or 1,
@@ -36,7 +35,8 @@ def main():
         )
     try:
         experiment.validate()
-        train(experiment, ROOT, resume=args.resume_from, initialize=args.init_from)
+        train(experiment, ROOT, resume=args.resume_from, initialize=args.init_from,
+              randomize_leaders=args.randomize_leaders)
     except (ValueError, OSError) as exc:
         parser.error(str(exc))
 
