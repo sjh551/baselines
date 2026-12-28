@@ -1,0 +1,12 @@
+# Metres, seconds. Hard upper bounds are checked in limits.py.
+radius: 0.35
+half_width: 1.25
+max_speed: 0.35
+max_acceleration: 0.50
+travel_budget: 3.0
+sensing_range: 6.0
+# Fraction of stage 2 episodes with the original map alone.
+clean_probability: 0.20
+team_rollouts: 3
+learning_rate: 0.0001
+entropy_coef: 0.005
