@@ -5,8 +5,8 @@ environment:
   walls: true
   followers: true
   follower_control: distributed
-  neighbor_velocity: measured
-  cbf_qp: false
+  neighbor_velocity: command
+  cbf_qp: true
   cbf_reward:
     action_violation: 0.25
     clearance: 0.10
@@ -27,8 +27,8 @@ training:
   device: cuda
   num_envs: 16
   open_timesteps: 1000000
-  obstacle_timesteps: 2000000
-  checkpoint_steps: 500000
+  obstacle_timesteps: 5000000
+  checkpoint_steps: 1000000
   output_dir: outputs
   parking_practice_probability: 0.25
 

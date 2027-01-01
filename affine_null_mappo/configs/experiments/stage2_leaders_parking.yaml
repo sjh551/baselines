@@ -1,0 +1,46 @@
+# Stage 2 4-leader training with near-goal parking envelope so training rollouts
+# actually trigger the +150 success bonus and stop wasting ~60% steps idling in 0_to_2m.
+environment:
+  stage: 2
+  map: car-like-random
+  walls: true
+  followers: false
+  follower_control: distributed
+  neighbor_velocity: command
+  cbf_qp: false
+  cbf_reward:
+    action_violation: 0.25
+    clearance: 0.10
+    warning_margin: 0.25
+  max_steps: 1500
+  parking:
+    slowdown_radius: 4.0
+    minimum_speed_scale: 0.02
+    speed_exponent: 2.0
+    stop_speed: 0.15
+    hold_steps: 5
+    approach_steps: 150
+    hold_reward: 0.4
+    reward_speed_reference: 0.3
+
+training:
+  seed: 0
+  device: auto
+  num_envs: 32
+  open_timesteps: 1000000
+  obstacle_timesteps: 5000000
+  checkpoint_steps: 1000000
+  output_dir: outputs
+
+ppo:
+  rollout_steps: 4096
+  batch_size: 256
+  n_epochs: 5
+  gamma: 0.99
+  clip_range: 0.1
+  target_kl: 0.03
+  learning_rate: 0.000015
+  open_learning_rate: 0.0001
+  ent_coef: 0.002
+  open_ent_coef: 0.0005
+  normalize_reward: true
